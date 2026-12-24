@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 )
 
 // MkdirAllAndSync creates path (including any missing parents) and then
@@ -94,12 +95,20 @@ func missingDirs(path string) ([]string, error) {
 // entry in the directory containing the file has also reached disk.
 // For that an explicit fsync() on a file descriptor for the directory
 // is also needed."
+//
+// Windows has no equivalent: syncing a directory handle opened for reading
+// fails with "Access is denied". There, SyncDir only checks that path can be
+// opened, and the durability of directory entries is left to the filesystem.
 func SyncDir(path string) error {
 	dir, err := os.Open(path) //nolint:gosec // path is controlled by callers in this module, not user input
 	if err != nil {
 		return fmt.Errorf("beachdb/fs: failed to open directory for sync: %w", err)
 	}
 	defer dir.Close()
+
+	if runtime.GOOS == "windows" {
+		return nil
+	}
 
 	if err := dir.Sync(); err != nil {
 		return fmt.Errorf("beachdb/fs: failed to sync directory: %w", err)
